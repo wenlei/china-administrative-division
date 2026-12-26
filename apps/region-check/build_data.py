@@ -132,10 +132,21 @@ def augment_release(base, output, repository=ROOT, *, refresh_events=False, appl
     payload = add_management_catalog(payload, repository)
     if refresh_events:
         payload['events'] = extract_events(payload['records'], repository)
+    payload.pop('township_mappings', None)
+    from lineage_db import build_lineage_via_sqlite
+    payload['lineage'] = build_lineage_via_sqlite(
+        payload['records'],
+        payload['events'],
+        target_year=payload['target_year'],
+        repository=repository,
+    )
     data = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode()
     manifest = json.loads((base / 'manifest.json').read_text())
+    manifest.pop('township_mapping_edition', None)
+    manifest.pop('township_mapping_count', None)
     manifest.update(sha256=hashlib.sha256(data).hexdigest(),
                     event_count=len(payload['events']),
+                    lineage_count=len(payload['lineage']),
                     managed_catalog_edition=payload['managed_areas']['edition'],
                     managed_area_count=len(payload['managed_areas']['areas']))
     output.mkdir(parents=True)
@@ -156,6 +167,8 @@ def build(database, output, repository=ROOT):
     records = [dict(r) for r in source.execute(
         'SELECT code,name,level,parent_code,year,status FROM divisions '
         'WHERE level<=4 ORDER BY year,code')]
+    from lineage_db import build_lineage_via_sqlite, export_lineage_from_sqlite
+    db_lineage = export_lineage_from_sqlite(source)
     source.close()
     current = {r['code']: r for r in records if r['year'] == target and r['status'] == 'active'
                and r['code'][:2] in {p['province'] for p in manifest['provinces']}}
@@ -165,6 +178,9 @@ def build(database, output, repository=ROOT):
         if row['parent_code'] and row['parent_code'] not in current:
             raise ValueError('Active parent missing: ' + row['code'])
     events = extract_events(records, repository)
+    lineage = db_lineage or build_lineage_via_sqlite(
+        records, events, target_year=target, repository=repository
+    )
     supplements = []
     record_sources = {}
     for file in [p['patch'] for p in manifest['provinces']] + manifest['extra_patches']:
@@ -188,7 +204,7 @@ def build(database, output, repository=ROOT):
     payload = {'edition': manifest['edition'], 'target_year': target,
                'snapshot_years': sorted({r['year'] for r in records}),
                'current_count': len(current), 'provinces': provinces, 'supplements': supplements,
-               'records': records, 'events': events,
+               'records': records, 'events': events, 'lineage': lineage,
                'limitations': ['Province source dates differ; not a nationwide same-day snapshot.',
                                'Only levels 1-4 are matched; village and street text is preserved.',
                                'Event year is not an exact approval or effective date.',
@@ -200,7 +216,8 @@ def build(database, output, repository=ROOT):
     digest = hashlib.sha256(data).hexdigest()
     (output / 'manifest.json').write_text(json.dumps(
         {'sha256': digest, 'edition': payload['edition'], 'current_count': len(current),
-         'snapshot_years': payload['snapshot_years'], 'event_count': len(events)}, indent=2))
+         'snapshot_years': payload['snapshot_years'], 'event_count': len(events),
+         'lineage_count': len(lineage)}, indent=2))
     return digest
 
 

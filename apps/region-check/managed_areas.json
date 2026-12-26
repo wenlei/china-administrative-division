@@ -1,5 +1,5 @@
 {
-  "edition": "2026-11-27",
+  "edition": "2026-12-26",
   "areas": [
     {
       "id": "jiangsu-gaoyou-economic-development-area",
@@ -229,6 +229,61 @@
         {"url": "http://xzqh.mca.gov.cn/description?dcpid=2020", "title": "2020年国务院批复原三山区整体并入芜湖市弋江区", "as_of": "2020"}
       ],
       "note": "2020年三山区整体并入新弋江区后，三山经济开发区位于法定弋江区内（统计虚码340272000000）。"
+    },
+    {
+      "id": "anhui-huoqiu-economic-development-area",
+      "name": "安徽霍邱经济开发区",
+      "aliases": ["霍邱经济开发区", "霍邱县经济开发区"],
+      "area_type": "development_zone",
+      "parent_code": "341500000000",
+      "scope_codes": ["341522000000"],
+      "verified": true,
+      "relation": "administered_within",
+      "legacy_codes": ["341522400000"],
+      "effective_from": "2006",
+      "effective_to": null,
+      "verified_at": "2026-12-26",
+      "sources": [
+        {"url": "https://www.stats.gov.cn/sj/tjbz/tjyqhdmhcxhfdm/2023/34/15/341522.html", "title": "国家统计局2023统计用区划基线：341522400000 安徽霍邱经济开发区", "as_of": "2023"},
+        {"url": "https://www.huoqiu.gov.cn/", "title": "霍邱县人民政府政务公开：安徽霍邱经济开发区管委会属霍邱县辖区", "as_of": "2026-12"}
+      ],
+      "note": "霍邱县辖省级经济开发区（统计虚码341522400000），全域位于霍邱县内（核心驻地依托城关镇片区，relation=administered_within不自动扩权至全镇）。"
+    },
+    {
+      "id": "jiangsu-haizhou-gangbu-farm",
+      "name": "岗埠农场",
+      "aliases": ["江苏省岗埠农场", "连云港岗埠农场"],
+      "area_type": "functional_zone",
+      "parent_code": "320700000000",
+      "scope_codes": ["320706000000"],
+      "verified": true,
+      "relation": "administered_within",
+      "legacy_codes": ["320706402000"],
+      "effective_from": null,
+      "effective_to": null,
+      "verified_at": "2026-12-26",
+      "sources": [
+        {"url": "https://www.stats.gov.cn/sj/tjbz/tjyqhdmhcxhfdm/2023/32/07/320706.html", "title": "国家统计局2023统计用区划基线：320706402000 岗埠农场", "as_of": "2023"}
+      ],
+      "note": "省属农垦岗埠农场（统计虚码320706402000），法定县级归属连云港市海州区。"
+    },
+    {
+      "id": "fujian-fuding-longan-development-area",
+      "name": "龙安开发区",
+      "aliases": ["福鼎龙安开发区", "福鼎市龙安工业区"],
+      "area_type": "development_zone",
+      "parent_code": "350900000000",
+      "scope_codes": ["350982000000"],
+      "verified": true,
+      "relation": "administered_within",
+      "legacy_codes": ["350982500000"],
+      "effective_from": null,
+      "effective_to": null,
+      "verified_at": "2026-12-26",
+      "sources": [
+        {"url": "https://www.stats.gov.cn/sj/tjbz/tjyqhdmhcxhfdm/2023/35/09/350982.html", "title": "国家统计局2023统计用区划基线：350982500000 龙安开发区", "as_of": "2023"}
+      ],
+      "note": "福鼎市龙安省级经济开发区（统计虚码350982500000），全域位于法定县级福鼎市内。"
     }
   ]
 }

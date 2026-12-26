@@ -13,6 +13,8 @@
 | GET | `/api/divisions/410307/history` | 查询关联撤设事件、年度快照、现行候选；支持6/9/12位代码 |
 | POST | `/api/addresses/match` | 单条地址匹配 |
 | POST | `/api/addresses/match-batch` | 批量地址匹配，保持输入顺序，最多100条 |
+| POST | `/api/divisions/resolve` | 单条国标码（1–6位锁区县 + 7–12位 MCA 2026 / NBS 2023 双表候选）+ 现行树与 SQLite `division_lineage` 政区沿革解析 |
+| POST | `/api/divisions/resolve-batch` | 批量国标码与政区沿革解析，保持输入顺序，最多100条 |
 | GET | `/docs` | 无外部依赖的查询页面 |
 | GET | `/openapi.json` | OpenAPI 3.1接口定义 |
 

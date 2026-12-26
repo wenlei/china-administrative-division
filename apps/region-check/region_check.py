@@ -6,8 +6,9 @@ import unicodedata
 from collections import defaultdict
 from pathlib import Path
 from managed_areas import ManagedAreas
+from division_resolver import DivisionResolver
 
-VERSION = '0.1.7'
+VERSION = '0.1.8'
 
 
 class CurrentTreeUnavailable(Exception):
@@ -72,6 +73,14 @@ class RegionIndex:
         self.lengths = sorted({len(n) for n in self.all_names})
         self.managed_areas = ManagedAreas(self, self.data.get('managed_areas',
             {'version': 1, 'edition': self.data['edition'], 'areas': []}))
+        self.resolver = DivisionResolver(self, self.data.get('lineage', []))
+        self.lineage_town_names = {
+            e['from_name'] for e in self.data.get('lineage', [])
+            if isinstance(e, dict) and e.get('level') == 4 and len(e.get('from_name', '')) >= 2
+        }
+        if self.lineage_town_names - self.all_names:
+            self.all_names = self.all_names | self.lineage_town_names
+            self.lengths = sorted({len(n) for n in self.all_names})
 
     def _path(self, row):
         path, seen = [], set()
@@ -91,6 +100,8 @@ class RegionIndex:
                 'managed_catalog_loaded': 'managed_areas' in self.data,
                 'managed_area_count': len(self.managed_areas.areas),
                 'managed_verified_count': sum(a['verified'] for a in self.managed_areas.areas),
+                'lineage_loaded': 'lineage' in self.data,
+                'lineage_count': len(self.resolver.lineage_edges),
                 'data_sha256': self.digest, 'provinces': self.data['provinces'],
                 'supplements': self.data.get('supplements', []),
                 'limitations': self.data['limitations']}
@@ -257,12 +268,26 @@ class RegionIndex:
                     for other in links - related:
                         related.add(other)
                         pending.append(other)
+        event_related = set(related)
+        lineage = self.resolver.lineage_for_code(code)
+        lineage_current = set()
+        for edge in lineage:
+            for linked in (edge.get('from_code'), edge.get('to_code')):
+                if linked:
+                    related.add(linked)
+            tc = edge.get('to_code')
+            if tc in self.current and self.current[tc]['name'] == edge.get('to_name'):
+                lineage_current.add(tc)
         snapshots = [r for key in related for r in self.snapshots.get(key, [])]
-        if not snapshots and not events:
+        if not snapshots and not events and not lineage:
             raise KeyError(code)
+        current_codes = ({c for c in event_related if c in self.current} | lineage_current)
+        if code in self.current and not lineage:
+            current_codes.add(code)
         return {'code': code, 'events': sorted(events, key=lambda e: (e['year'], e['old_code'])),
+                'lineage': lineage,
                 'snapshots': sorted(snapshots, key=lambda r: (r['year'], r['code'])),
-                'current_candidates': [self.describe(c) for c in sorted(related) if c in self.current],
+                'current_candidates': [self.describe(c) for c in sorted(current_codes)],
                 'snapshot_differences_are_events': False,
                 'history_complete': False, 'snapshot_years': self.data['snapshot_years'],
                 'notes': ['Snapshots use different code systems. Same code does not prove entity identity.',
@@ -334,6 +359,46 @@ class RegionIndex:
                 for code, chain, safe in self._successors(event):
                     evidence.append({'code': code, 'start': start, 'end': end, 'name': name,
                                      'events': chain, 'safe': safe})
+        if include_history and self.resolver.lineage_by_parent_name:
+            anchored_parents = {
+                e['code'] for e in evidence
+                if e['code'] in self.current and self.current[e['code']]['level'] in (2, 3)
+            }
+            for start, end, name in occurrences:
+                for pcode in anchored_parents:
+                    linfo = self.resolver.lineage_by_parent_name.get((pcode, name))
+                    if not linfo:
+                        continue
+                    tcode = linfo['target_code']
+                    trow = self.current[tcode]
+                    syn_events = [
+                        {
+                            'year': int(ce['effective_year']),
+                            'old_code': ce.get('from_code') or pcode,
+                            'old_name': ce['from_name'],
+                            'old_name_candidates': [ce['from_name']],
+                            'successors': [{
+                                'code': ce['to_code'],
+                                'name': ce['to_name'],
+                                'level': int(ce['level']),
+                                'parent_code': ce.get('to_parent_code') or trow.get('parent_code'),
+                            }],
+                            'reason': ce['approval_doc'],
+                            'source_url': ce.get('source_url'),
+                            'safe_conversion': bool(ce['safe_conversion']),
+                            'point_safe_merge': bool(ce['point_safe_merge']),
+                            'effective_date': ce.get('effective_date'),
+                        }
+                        for ce in linfo['chain']
+                    ]
+                    evidence.append({
+                        'code': tcode,
+                        'start': start,
+                        'end': end,
+                        'name': name,
+                        'events': syn_events,
+                        'safe': bool(linfo['safe_conversion']),
+                    })
         candidates = []
         for code in {e['code'] for e in evidence}:
             path = self.paths[code]
@@ -404,9 +469,13 @@ class RegionIndex:
         pending_events = [event for _, _, name in occurrences
                           for event in (self.alias_events.get(name, []) if include_history else [])
                           if not self._successors(event)]
+        resolved_lineage_names = {
+            e['name'] for _, _, chosen in leaves for e in chosen if e['events']
+        }
         historical_unresolved = []
         for _, _, name in occurrences:
-            if include_history and name not in self.names and name not in self.alias_events:
+            if (include_history and name not in self.names and name not in self.alias_events
+                    and name not in resolved_lineage_names):
                 historical_unresolved.extend(self.historical_names.get(name, []))
         warnings = []
         if historical_unresolved or pending_events:
@@ -436,3 +505,11 @@ class RegionIndex:
                 'historical_unresolved': historical_unresolved[:20],
                 'unresolved_events': pending_events[:20],
                 'history_complete': False, 'village_verified': False}
+
+    def resolve_record(self, item):
+        return self.resolver.resolve_record(item)
+
+    def resolve_batch(self, items):
+        if not isinstance(items, list) or not 1 <= len(items) <= 100:
+            raise ValueError('Batch must contain 1 to 100 items')
+        return {'results': [self.resolve_record(item) for item in items], 'count': len(items)}
