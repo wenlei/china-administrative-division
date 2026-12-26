@@ -273,6 +273,20 @@ async function main() {
     } finally {
       final.close();
     }
+    const lineageHydrate = spawnSync(
+      'python3',
+      [
+        path.join(root, 'apps/region-check/lineage_db.py'),
+        `--database=${path.join(stage, 'cache.db')}`,
+        `--repository=${root}`,
+      ],
+      { encoding: 'utf8' }
+    );
+    if (lineageHydrate.error || lineageHydrate.status !== 0) {
+      throw new Error(
+        `division_lineage hydration failed: ${lineageHydrate.error ?? lineageHydrate.stderr}`
+      );
+    }
     fs.rmSync(path.join(stage, 'patches'), { recursive: true });
     fs.renameSync(stage, output);
     published = true;

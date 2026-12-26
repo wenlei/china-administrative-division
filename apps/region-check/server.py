@@ -31,6 +31,21 @@ def openapi():
             'edition': {'type': 'string'}, 'target_year': {'type': 'integer'},
             'data_sha256': {'type': 'string', 'pattern': '^[0-9a-f]{64}$'},
             'current_only': {'const': True}, 'excluded_incomplete_paths': {'type': 'integer', 'minimum': 0}}}
+    resolve_item = {
+        'type': 'object', 'additionalProperties': False,
+        'properties': {
+            'gb_code_enabled': {'type': 'boolean'},
+            'province_code': {'type': ['string', 'null'], 'maxLength': 32},
+            'city_code': {'type': ['string', 'null'], 'maxLength': 32},
+            'district_code': {'type': ['string', 'null'], 'maxLength': 32},
+            'town_code': {'type': ['string', 'null'], 'maxLength': 32},
+            'province_name': {'type': ['string', 'null'], 'maxLength': 100},
+            'city_name': {'type': ['string', 'null'], 'maxLength': 100},
+            'district_name': {'type': ['string', 'null'], 'maxLength': 100},
+            'town_name': {'type': ['string', 'null'], 'maxLength': 100},
+            'address': {'type': ['string', 'null'], 'maxLength': 1000},
+        },
+    }
     def response(description):
         return {'description': description, 'content': {'application/json': {
             'schema': {'type': 'object', 'additionalProperties': True}}}}
@@ -76,7 +91,12 @@ def openapi():
                 '/api/addresses/match-batch': {'post': post('Match up to 100 addresses', {
                     'type': 'object', 'required': ['addresses'], 'additionalProperties': False,
                     'properties': {'addresses': {'type': 'array', 'minItems': 1,
-                                                'maxItems': MAX_BATCH, 'items': address}}})}}}
+                                                'maxItems': MAX_BATCH, 'items': address}}})},
+                '/api/divisions/resolve': {'post': post('Resolve a record via GB code + statutory tree + official division_lineage', resolve_item)},
+                '/api/divisions/resolve-batch': {'post': post('Resolve up to 100 records via GB code + statutory tree + official division_lineage', {
+                    'type': 'object', 'required': ['items'], 'additionalProperties': False,
+                    'properties': {'items': {'type': 'array', 'minItems': 1,
+                                            'maxItems': MAX_BATCH, 'items': resolve_item}}})}}}
 
 
 class APIError(Exception):
@@ -186,6 +206,34 @@ class Handler(BaseHTTPRequestHandler):
             found = re.fullmatch(r'/api/divisions/([^/]+)/history', url.path)
             if found:
                 return self.reply(200, index.history(found[1]))
+        elif self.command == 'POST' and url.path in ('/api/divisions/resolve', '/api/divisions/resolve-batch'):
+            data = self.body()
+            allowed_keys = {'gb_code_enabled', 'province_code', 'city_code', 'district_code', 'town_code',
+                            'province_name', 'city_name', 'district_name', 'town_name', 'address'}
+            def check_item(it):
+                if not isinstance(it, dict) or not set(it).issubset(allowed_keys):
+                    raise ValueError('Unexpected resolve item fields')
+                if 'gb_code_enabled' in it and type(it['gb_code_enabled']) is not bool:
+                    raise ValueError('gb_code_enabled must be boolean')
+                for k, v in it.items():
+                    if k == 'gb_code_enabled' or v is None:
+                        continue
+                    if not isinstance(v, str):
+                        raise ValueError(f'{k} must be string or null')
+                    limit = 1000 if k == 'address' else (32 if k.endswith('_code') else 100)
+                    if len(v) > limit:
+                        raise ValueError(f'{k} exceeds maximum length')
+            if url.path.endswith('resolve-batch'):
+                if set(data) != {'items'} or not isinstance(data['items'], list):
+                    raise ValueError('Expected items array')
+                items = data['items']
+                if not 1 <= len(items) <= MAX_BATCH:
+                    raise ValueError('Batch must contain 1 to 100 items')
+                for it in items:
+                    check_item(it)
+                return self.reply(200, index.resolve_batch(items))
+            check_item(data)
+            return self.reply(200, index.resolve_record(data))
         elif self.command == 'POST' and url.path in ('/api/addresses/match', '/api/addresses/match-batch'):
             data = self.body()
             if url.path.endswith('match-batch'):
